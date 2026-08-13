@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Timer</title>
+  <style>
+    :root {
+      --bg: #121826;
+      --panel: #1c2435;
+      --ring: #f97316;
+      --ring-bg: rgba(249, 115, 22, 0.18);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --success: #22c55e;
+      --warning: #facc15;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #1f2937 0%, var(--bg) 50%);
+      color: var(--text);
+      font-family: Arial, sans-serif;
+    }
+
+    .app {
+      width: min(92vw, 440px);
+      padding: 28px 22px 24px;
+      border-radius: 32px;
+      background: rgba(28, 36, 53, 0.9);
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .mode-label {
+      text-align: center;
+      font-size: 0.9rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .timer-wrap {
+      position: relative;
+      width: 280px;
+      height: 280px;
+      margin: 18px auto 24px;
+      display: grid;
+      place-items: center;
+    }
+
+    .timer-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(var(--ring) var(--progress), var(--ring-bg) 0deg);
+      box-shadow: 0 0 36px rgba(249, 115, 22, 0.25);
+      transition: background 0.4s ease;
+    }
+
+    .timer-ring::before {
+      content: "";
+      position: absolute;
+      inset: 18px;
+      background: var(--panel);
+      border-radius: 50%;
+      box-shadow: inset 0 0 18px rgba(255,255,255,0.04);
+    }
+
+    .time {
+      position: relative;
+      z-index: 1;
+      font-size: clamp(2.4rem, 7vw, 4.2rem);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-align: center;
+      min-width: 140px;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 12px 22px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      color: white;
+    }
+
+    button:hover { transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+
+    .start { background: var(--success); }
+    .pause { background: var(--warning); color: #1f2937; }
+    .reset { background: #64748b; }
+
+    .status {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 0.96rem;
+      color: var(--muted);
+      min-height: 1.5em;
+    }
+
+    .alert {
+      position: fixed;
+      inset: auto 20px 20px 20px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      padding: 14px 18px;
+      border-radius: 14px;
+      text-align: center;
+      display: none;
+      box-shadow: 0 16px 30px rgba(0, 0, 0, 0.18);
+    }
+
+    .alert.show {
+      display: block;
+      animation: pulse 0.7s ease-in-out 3;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="mode-label" id="modeLabel">Focus</div>
+
+    <div class="timer-wrap">
+      <div class="timer-ring" id="timerRing"></div>
+      <div class="time" id="timeDisplay">25:00</div>
+    </div>
+
+    <div class="controls">
+      <button class="start" id="startBtn">시작</button>
+      <button class="pause" id="pauseBtn">일시정지</button>
+      <button class="reset" id="resetBtn">리셋</button>
+    </div>
+
+    <div class="status" id="statusText">준비 중</div>
+  </div>
+
+  <div class="alert" id="alertBox">시간이 끝났습니다!</div>
+
+  <audio id="alarmSound" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" type="audio/wav" />
+  </audio>
+
+  <script>
+    const WORK_DURATION = 25 * 60;
+    const BREAK_DURATION = 5 * 60;
+
+    let totalSeconds = WORK_DURATION;
+    let remainingSeconds = WORK_DURATION;
+    let timerId = null;
+    let isRunning = false;
+    let isWorkSession = true;
+
+    const timeDisplay = document.getElementById('timeDisplay');
+    const timerRing = document.getElementById('timerRing');
+    const modeLabel = document.getElementById('modeLabel');
+    const statusText = document.getElementById('statusText');
+    const alarmSound = document.getElementById('alarmSound');
+    const alertBox = document.getElementById('alertBox');
+
+    function formatTime(seconds) {
+      const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+      const secs = String(seconds % 60).padStart(2, '0');
+      return `${minutes}:${secs}`;
+    }
+
+    function updateRing() {
+      const progress = ((totalSeconds - remainingSeconds) / totalSeconds) * 360;
+      const hue = isWorkSession ? 24 : 142;
+      timerRing.style.background = `conic-gradient(hsl(${hue}, 92%, 58%) ${progress}deg, rgba(255,255,255,0.08) 0deg)`;
+    }
+
+    function render() {
+      timeDisplay.textContent = formatTime(remainingSeconds);
+      updateRing();
+      modeLabel.textContent = isWorkSession ? 'Focus' : 'Break';
+      statusText.textContent = isRunning ? '진행 중' : (remainingSeconds === totalSeconds ? '준비 중' : '일시정지');
+    }
+
+    function startTimer() {
+      if (isRunning) return;
+      isRunning = true;
+      render();
+
+      timerId = setInterval(() => {
+        if (remainingSeconds > 0) {
+          remainingSeconds -= 1;
+          render();
+        } else {
+          clearInterval(timerId);
+          isRunning = false;
+          triggerAlarm();
+          switchSession();
+          render();
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      if (!isRunning) return;
+      isRunning = false;
+      clearInterval(timerId);
+      render();
+    }
+
+    function resetTimer() {
+      clearInterval(timerId);
+      isRunning = false;
+      isWorkSession = true;
+      totalSeconds = WORK_DURATION;
+      remainingSeconds = WORK_DURATION;
+      render();
+      hideAlert();
+    }
+
+    function switchSession() {
+      isWorkSession = !isWorkSession;
+      totalSeconds = isWorkSession ? WORK_DURATION : BREAK_DURATION;
+      remainingSeconds = totalSeconds;
+    }
+
+    function triggerAlarm() {
+      alertBox.textContent = isWorkSession ? '집중 시간이 끝났습니다! 휴식 시간입니다.' : '휴식 시간이 끝났습니다! 다시 집중하세요.';
+      alertBox.classList.add('show');
+      alarmSound.currentTime = 0;
+      alarmSound.play().catch(() => {});
+      document.body.style.background = isWorkSession
+        ? 'radial-gradient(circle at top, #3b2f2a 0%, #190d0a 50%)'
+        : 'radial-gradient(circle at top, #102d21 0%, #071611 50%)';
+
+      setTimeout(() => {
+        document.body.style.background = 'radial-gradient(circle at top, #1f2937 0%, #121826 50%)';
+      }, 1500);
+    }
+
+    function hideAlert() {
+      alertBox.classList.remove('show');
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startTimer);
+    document.getElementById('pauseBtn').addEventListener('click', pauseTimer);
+    document.getElementById('resetBtn').addEventListener('click', resetTimer);
+
+    render();
+  </script>
+</body>
+</html>

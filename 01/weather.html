@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>날씨 확인</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #87CEEB 0%, #E0F6FF 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 500px;
+            width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            color: #fff;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.1em;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .search-box input {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 25px;
+            font-size: 1em;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        .search-box button {
+            padding: 12px 30px;
+            background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .search-box button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        .search-box button:active {
+            transform: translateY(0);
+        }
+
+        .weather-card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            text-align: center;
+            display: none;
+            animation: slideIn 0.4s ease;
+        }
+
+        .weather-card.show {
+            display: block;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .city-name {
+            font-size: 2em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .weather-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+            display: block;
+        }
+
+        .temperature {
+            font-size: 3em;
+            font-weight: bold;
+            color: #2196F3;
+            margin-bottom: 10px;
+        }
+
+        .temperature::after {
+            content: '°C';
+            font-size: 0.6em;
+            vertical-align: super;
+        }
+
+        .weather-description {
+            font-size: 1.3em;
+            color: #666;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .weather-details {
+            margin-top: 25px;
+            padding-top: 25px;
+            border-top: 2px solid #f0f0f0;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .detail-item {
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 10px;
+        }
+
+        .detail-label {
+            font-size: 0.9em;
+            color: #999;
+            text-transform: uppercase;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .detail-value {
+            font-size: 1.3em;
+            color: #333;
+            font-weight: 600;
+        }
+
+        .error-message {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+            margin-top: 20px;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #4CAF50;
+            font-size: 1.2em;
+            margin-top: 20px;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4CAF50;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌤️ 날씨 확인</h1>
+            <p>도시를 입력하면 현재 날씨를 보여드립니다</p>
+        </div>
+
+        <div class="search-box">
+            <input 
+                type="text" 
+                id="cityInput" 
+                placeholder="도시 이름을 입력하세요 (예: 서울, 부산, 런던)"
+                onkeypress="handleKeyPress(event)"
+            >
+            <button onclick="searchWeather()">검색</button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <span>날씨 정보를 불러오는 중...</span>
+        </div>
+
+        <div class="error-message" id="errorMessage"></div>
+
+        <div class="weather-card" id="weatherCard">
+            <div class="city-name" id="cityName"></div>
+            <div class="weather-icon" id="weatherIcon"></div>
+            <div class="temperature" id="temperature"></div>
+            <div class="weather-description" id="weatherDescription"></div>
+            <div class="weather-details">
+                <div class="detail-item">
+                    <div class="detail-label">습도</div>
+                    <div class="detail-value" id="humidity">-</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">풍속</div>
+                    <div class="detail-value" id="windSpeed">-</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 날씨 코드에 따른 아이콘과 설명
+        const weatherDescriptions = {
+            0: { icon: '☀️', description: '맑음' },
+            1: { icon: '🌤️', description: '거의 맑음' },
+            2: { icon: '⛅', description: '부분 구름' },
+            3: { icon: '☁️', description: '흐림' },
+            45: { icon: '🌫️', description: '안개' },
+            48: { icon: '🌫️', description: '증기 안개' },
+            51: { icon: '🌧️', description: '가벼운 이슬비' },
+            53: { icon: '🌧️', description: '중간 이슬비' },
+            55: { icon: '🌧️', description: '심한 이슬비' },
+            61: { icon: '🌧️', description: '약한 비' },
+            63: { icon: '🌧️', description: '중간 비' },
+            65: { icon: '⛈️', description: '심한 비' },
+            71: { icon: '❄️', description: '약한 눈' },
+            73: { icon: '❄️', description: '중간 눈' },
+            75: { icon: '❄️', description: '심한 눈' },
+            77: { icon: '❄️', description: '눈 알갱이' },
+            80: { icon: '🌧️', description: '약한 소나기' },
+            81: { icon: '🌧️', description: '중간 소나기' },
+            82: { icon: '⛈️', description: '심한 소나기' },
+            85: { icon: '❄️', description: '약한 눈 소나기' },
+            86: { icon: '❄️', description: '심한 눈 소나기' },
+            95: { icon: '⛈️', description: '뇌우' },
+            96: { icon: '⛈️', description: '우박을 동반한 뇌우' },
+            99: { icon: '⛈️', description: '우박을 동반한 뇌우' }
+        };
+
+        async function searchWeather() {
+            const cityInput = document.getElementById('cityInput');
+            const city = cityInput.value.trim();
+
+            if (!city) {
+                showError('도시 이름을 입력해주세요.');
+                return;
+            }
+
+            showLoading(true);
+            hideError();
+
+            try {
+                // 1. 도시명에서 좌표 조회
+                const geoResponse = await fetch(
+                    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=ko`
+                );
+
+                if (!geoResponse.ok) {
+                    throw new Error('지역 정보를 조회할 수 없습니다.');
+                }
+
+                const geoData = await geoResponse.json();
+
+                if (!geoData.results || geoData.results.length === 0) {
+                    throw new Error(`"${city}"에 대한 정보를 찾을 수 없습니다.`);
+                }
+
+                const location = geoData.results[0];
+                const latitude = location.latitude;
+                const longitude = location.longitude;
+                const cityName = location.name;
+                const country = location.country || '';
+
+                // 2. 날씨 정보 조회
+                const weatherResponse = await fetch(
+                    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`
+                );
+
+                if (!weatherResponse.ok) {
+                    throw new Error('날씨 정보를 조회할 수 없습니다.');
+                }
+
+                const weatherData = await weatherResponse.json();
+                const current = weatherData.current;
+
+                // 3. 날씨 정보 표시
+                displayWeather(cityName, country, current);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function displayWeather(cityName, country, currentData) {
+            const weatherCode = currentData.weather_code;
+            const weatherInfo = weatherDescriptions[weatherCode] || { icon: '🌡️', description: '정보 없음' };
+
+            document.getElementById('cityName').textContent = 
+                country ? `${cityName}, ${country}` : cityName;
+            document.getElementById('weatherIcon').textContent = weatherInfo.icon;
+            document.getElementById('temperature').textContent = Math.round(currentData.temperature_2m);
+            document.getElementById('weatherDescription').textContent = weatherInfo.description;
+            document.getElementById('humidity').textContent = `${currentData.relative_humidity_2m}%`;
+            document.getElementById('windSpeed').textContent = `${Math.round(currentData.wind_speed_10m)} km/h`;
+
+            const weatherCard = document.getElementById('weatherCard');
+            weatherCard.classList.remove('show');
+            setTimeout(() => {
+                weatherCard.classList.add('show');
+            }, 10);
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('show');
+        }
+
+        function hideError() {
+            document.getElementById('errorMessage').classList.remove('show');
+        }
+
+        function showLoading(show) {
+            const loading = document.getElementById('loading');
+            if (show) {
+                loading.classList.add('show');
+            } else {
+                loading.classList.remove('show');
+            }
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                searchWeather();
+            }
+        }
+    </script>
+</body>
+</html>
